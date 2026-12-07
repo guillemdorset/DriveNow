@@ -1,0 +1,85 @@
+<!--Login view-->
+
+@page "/login"
+@layout LoginLayout
+@inject AuthService Auth
+@inject AuthenticationStateProvider AuthProvider
+@inject NavigationManager Nav
+
+<PageTitle>Sign in · DriveNow</PageTitle>
+
+<div class="login-card">
+    <h1 class="h4 fw-semibold mb-1">DriveNow</h1>
+    <p class="text-secondary mb-4">Sign in to manage your fleet.</p>
+
+    @if (!string.IsNullOrEmpty(error))
+    {
+        <AppAlert Type="danger" Message="@error" />
+    }
+
+    <EditForm Model="model" OnValidSubmit="LoginAsync">
+        <DataAnnotationsValidator />
+
+        <div class="mb-3">
+            <label class="form-label" for="username">Username</label>
+            <InputText id="username" class="form-control" autocomplete="username" @bind-Value="model.Username" />
+            <ValidationMessage For="() => model.Username" class="text-danger small" />
+        </div>
+
+        <div class="mb-4">
+            <label class="form-label" for="password">Password</label>
+            <InputText id="password" type="password" class="form-control" autocomplete="current-password" @bind-Value="model.Password" />
+            <ValidationMessage For="() => model.Password" class="text-danger small" />
+        </div>
+
+        <button type="submit" class="btn btn-dark w-100" disabled="@busy">
+            @(busy ? "Signing in…" : "Sign in")
+        </button>
+    </EditForm>
+
+    <p class="text-secondary small mt-4 mb-0">
+        Demo accounts: <code>admin / admin123</code> · <code>staff / staff123</code>
+    </p>
+</div>
+
+@code {
+    [SupplyParameterFromQuery] public string? ReturnUrl { get; set; }
+
+    private readonly LoginModel model = new();
+    private string? error;
+    private bool busy;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var state = await AuthProvider.GetAuthenticationStateAsync();
+        if (state.User.Identity?.IsAuthenticated == true)
+        {
+            Nav.NavigateTo("/", replace: true);
+        }
+    }
+
+    private async Task LoginAsync()
+    {
+        busy = true;
+        error = null;
+
+        var success = await Auth.LoginAsync(model.Username, model.Password);
+        if (success)
+        {
+            Nav.NavigateTo(SafeReturnUrl());
+            return;
+        }
+
+        error = "Invalid username or password.";
+        busy = false;
+    }
+
+    // Only allow redirects inside the app.
+    private string SafeReturnUrl()
+    {
+        if (string.IsNullOrWhiteSpace(ReturnUrl) || ReturnUrl.Contains("://") || ReturnUrl.StartsWith("//"))
+            return "/";
+
+        return ReturnUrl.StartsWith('/') ? ReturnUrl : "/" + ReturnUrl;
+    }
+}

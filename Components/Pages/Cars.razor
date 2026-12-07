@@ -1,0 +1,290 @@
+@page "/cars"
+@inject CarService CarService
+@inject BookingService BookingService
+@inject AppState State
+
+<PageTitle>Cars · DriveNow</PageTitle>
+
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <h1 class="h3 mb-0">Cars</h1>
+    <button class="btn btn-dark" @onclick="OpenCreate">Add car</button>
+</div>
+
+@if (!string.IsNullOrEmpty(successMessage))
+{
+    <AppAlert Type="success" Message="@successMessage" Dismissible="true" OnDismiss="DismissSuccess" />
+}
+@if (!string.IsNullOrEmpty(pageError))
+{
+    <AppAlert Type="danger" Message="@pageError" Dismissible="true" OnDismiss="DismissError" />
+}
+
+@if (isLoading)
+{
+    <LoadingSpinner Text="Loading cars…" />
+}
+else if (loadFailed)
+{
+    <div class="text-center py-5">
+        <p class="text-secondary">We couldn't load the cars.</p>
+        <button class="btn btn-outline-dark" @onclick="ReloadAsync">Try again</button>
+    </div>
+}
+else
+{
+    @if (bookingsUnavailable)
+    {
+        <AppAlert Type="warning" Message="Booking information couldn't be loaded, so availability may not be up to date." />
+    }
+
+    <div class="row g-3 mb-3 align-items-center">
+        <div class="col-md-7">
+            <SearchBox @bind-Value="search" Placeholder="Search by registration, make, model or fuel" />
+        </div>
+        <div class="col-md-5">
+            <div class="form-check form-switch">
+                <input class="form-check-input" type="checkbox" role="switch" id="availableOnly" @bind="availableOnly" />
+                <label class="form-check-label" for="availableOnly">Available only</label>
+            </div>
+        </div>
+    </div>
+
+    @if (cars.Count == 0)
+    {
+        <EmptyState Title="No cars yet" Message="Add your first car to get started." />
+    }
+    else if (!FilteredCars.Any())
+    {
+        <EmptyState Title="No matching cars" Message="Try a different search or turn off the filter." />
+    }
+    else
+    {
+        <div class="table-responsive">
+            <table class="table table-hover align-middle">
+                <thead>
+                    <tr>
+                        <th>Registration</th>
+                        <th>Vehicle</th>
+                        <th>Year</th>
+                        <th>Fuel</th>
+                        <th class="text-end">Daily rate</th>
+                        <th>Status</th>
+                        <th></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var car in FilteredCars)
+                    {
+                        <tr>
+                            <td class="fw-medium">@car.RegistrationNumber</td>
+                            <td>@car.Make @car.Model</td>
+                            <td>@car.Year</td>
+                            <td>@car.FuelType</td>
+                            <td class="text-end">€@car.DailyRate.ToString("N2")</td>
+                            <td>
+                                @if (BookedUntil(car) is DateTime until)
+                                {
+                                    <span class="badge status status-booked">Booked until @until.ToString("dd MMM")</span>
+                                }
+                                else if (car.Available)
+                                {
+                                    <span class="badge status status-ok">Available</span>
+                                }
+                                else
+                                {
+                                    <span class="badge status status-off">Unavailable</span>
+                                }
+                            </td>
+                            <td class="text-end text-nowrap">
+                                <button class="btn btn-sm btn-outline-secondary" @onclick="() => OpenEdit(car)">Edit</button>
+                                <AuthorizeView Roles="Admin">
+                                    <button class="btn btn-sm btn-outline-danger" @onclick="() => AskDelete(car)">Delete</button>
+                                </AuthorizeView>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+}
+
+<Modal Show="showForm" Title="@(editing is null ? "Add car" : "Edit car")" OnClose="CloseForm">
+    <CarForm Item="editing" ExistingCars="cars" IsBusy="isSaving" ErrorMessage="@formError"
+             OnSave="SaveAsync" OnCancel="CloseForm" />
+</Modal>
+
+<ConfirmDeleteModal Show="carToDelete is not null"
+                    Title="Delete car"
+                    Message="@($"Delete {carToDelete?.RegistrationNumber} ({carToDelete?.Make} {carToDelete?.Model})? This cannot be undone.")"
+                    IsBusy="isDeleting"
+                    OnConfirm="DeleteAsync"
+                    OnCancel="CancelDelete" />
+
+@code {
+    private List<Car> cars = new();
+    private List<Booking> bookings = new();
+
+    private bool isLoading = true;
+    private bool loadFailed;
+    private bool bookingsUnavailable;
+
+    private string search = string.Empty;
+    private bool availableOnly;
+
+    private string? successMessage;
+    private string? pageError;
+
+    private bool showForm;
+    private Car? editing;
+    private bool isSaving;
+    private string? formError;
+
+    private Car? carToDelete;
+    private bool isDeleting;
+
+    private IEnumerable<Car> FilteredCars => cars
+        .Where(c => (!availableOnly || IsAvailable(c)) && Matches(c))
+        .OrderBy(c => c.RegistrationNumber);
+
+    protected override async Task OnInitializedAsync() => await ReloadAsync();
+
+    private async Task ReloadAsync()
+    {
+        isLoading = true;
+        loadFailed = false;
+
+        var carsTask = CarService.GetAllAsync();
+        var bookingsTask = BookingService.GetAllAsync();
+        await Task.WhenAll(carsTask, bookingsTask);
+
+        var carsResult = await carsTask;
+        var bookingsResult = await bookingsTask;
+
+        if (carsResult.Success)
+        {
+            cars = carsResult.Data ?? new();
+        }
+        else
+        {
+            loadFailed = true;
+            pageError = carsResult.Error;
+        }
+
+        bookingsUnavailable = !bookingsResult.Success;
+        bookings = bookingsResult.Success ? bookingsResult.Data ?? new() : new();
+
+        isLoading = false;
+    }
+
+    // ----- Search / availability helpers -----
+
+    private bool Matches(Car car)
+    {
+        if (string.IsNullOrWhiteSpace(search)) return true;
+        var term = search.Trim();
+        return Contains(car.RegistrationNumber, term) || Contains(car.Make, term) ||
+               Contains(car.Model, term) || Contains(car.FuelType, term);
+    }
+
+    private static bool Contains(string? value, string term) =>
+        value?.Contains(term, StringComparison.OrdinalIgnoreCase) == true;
+
+    private DateTime? BookedUntil(Car car) =>
+        bookings.Where(b => b.CarId == car.Id && b.IsCurrent).Select(b => (DateTime?)b.EndDate).Max();
+
+    private bool IsAvailable(Car car) => car.Available && BookedUntil(car) is null;
+
+    // ----- Add / edit -----
+
+    private void OpenCreate()
+    {
+        editing = null;
+        formError = null;
+        showForm = true;
+    }
+
+    private void OpenEdit(Car car)
+    {
+        editing = car;
+        formError = null;
+        showForm = true;
+    }
+
+    private void CloseForm()
+    {
+        if (isSaving) return;
+        showForm = false;
+    }
+
+    private async Task SaveAsync(Car car)
+    {
+        isSaving = true;
+        formError = null;
+
+        var isNew = car.Id == 0;
+        var result = isNew ? await CarService.CreateAsync(car) : await CarService.UpdateAsync(car);
+
+        isSaving = false;
+
+        if (!result.Success)
+        {
+            formError = result.Error;
+            return;
+        }
+
+        showForm = false;
+        successMessage = isNew ? $"{car.RegistrationNumber} was added." : $"{car.RegistrationNumber} was updated.";
+        State.NotifyDataChanged();
+        await ReloadAsync();
+    }
+
+    // ----- Delete -----
+
+    private void AskDelete(Car car)
+    {
+        pageError = null;
+        carToDelete = car;
+    }
+
+    private void CancelDelete()
+    {
+        if (isDeleting) return;
+        carToDelete = null;
+    }
+
+    private async Task DeleteAsync()
+    {
+        if (carToDelete is null) return;
+        var car = carToDelete;
+
+        // Business rule: a car with active bookings cannot be deleted.
+        if (bookings.Any(b => b.CarId == car.Id && b.IsActive))
+        {
+            carToDelete = null;
+            pageError = $"{car.RegistrationNumber} has active bookings and cannot be deleted.";
+            return;
+        }
+
+        isDeleting = true;
+        var result = await CarService.DeleteAsync(car.Id);
+        isDeleting = false;
+        carToDelete = null;
+
+        if (!result.Success)
+        {
+            pageError = result.IsConflict
+                ? $"{car.RegistrationNumber} has active bookings and cannot be deleted."
+                : result.Error;
+            return;
+        }
+
+        successMessage = $"{car.RegistrationNumber} was deleted.";
+        State.NotifyDataChanged();
+        await ReloadAsync();
+    }
+
+    private void DismissSuccess() => successMessage = null;
+
+    private void DismissError() => pageError = null;
+}

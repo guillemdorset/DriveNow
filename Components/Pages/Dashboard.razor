@@ -1,0 +1,120 @@
+@page "/"
+@inject CarService CarService
+@inject BookingService BookingService
+@inject LocationService LocationService
+@inject AppState State
+
+<PageTitle>Dashboard · DriveNow</PageTitle>
+
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <h1 class="h3 mb-0">Dashboard</h1>
+    <button class="btn btn-outline-dark btn-sm" disabled="@isLoading" @onclick="LoadAsync">Refresh</button>
+</div>
+
+@if (failedParts.Count > 0)
+{
+    <AppAlert Type="warning" Message="@($"Some figures couldn't be loaded ({string.Join(", ", failedParts)}). Try refreshing.")" />
+}
+
+<div class="row g-3 mb-5">
+    <div class="col-6 col-lg-3">
+        <DashboardCard Title="Total cars" Value="@totalCars?.ToString()" IsLoading="isLoading" />
+    </div>
+    <div class="col-6 col-lg-3">
+        <DashboardCard Title="Available cars" Value="@availableCars?.ToString()" IsLoading="isLoading" />
+    </div>
+    <div class="col-6 col-lg-3">
+        <DashboardCard Title="Active bookings" Value="@activeBookings?.ToString()" Subtitle="Current and upcoming" IsLoading="isLoading" />
+    </div>
+    <div class="col-6 col-lg-3">
+        <DashboardCard Title="Locations" Value="@totalLocations?.ToString()" IsLoading="isLoading" />
+    </div>
+</div>
+
+<h2 class="h5 mb-3">Out on rental today</h2>
+
+@if (isLoading)
+{
+    <LoadingSpinner />
+}
+else if (currentRentals.Count == 0)
+{
+    <EmptyState Title="No cars are out today" Message="Bookings that cover today will appear here." />
+}
+else
+{
+    <div class="table-responsive">
+        <table class="table align-middle">
+            <thead>
+                <tr><th>Customer</th><th>Car</th><th>Returns</th></tr>
+            </thead>
+            <tbody>
+                @foreach (var booking in currentRentals)
+                {
+                    var car = cars.FirstOrDefault(c => c.Id == booking.CarId);
+                    <tr>
+                        <td>@booking.CustomerName</td>
+                        <td>@(car is null ? $"Car #{booking.CarId}" : $"{car.RegistrationNumber} · {car.Make} {car.Model}")</td>
+                        <td>@booking.EndDate.ToString("dd MMM yyyy")</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}
+
+@code {
+    private bool isLoading = true;
+    private List<Car> cars = new();
+    private List<Booking> bookings = new();
+    private readonly List<string> failedParts = new();
+    private List<Booking> currentRentals = new();
+
+    private int? totalCars;
+    private int? availableCars;
+    private int? activeBookings;
+    private int? totalLocations;
+
+    protected override async Task OnInitializedAsync() => await LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        isLoading = true;
+        failedParts.Clear();
+
+        var carsTask = CarService.GetAllAsync();
+        var bookingsTask = BookingService.GetAllAsync();
+        var locationsTask = State.Locations is null
+            ? LocationService.GetAllAsync()
+            : Task.FromResult(ApiResult<List<Location>>.Ok(State.Locations));
+
+        await Task.WhenAll(carsTask, bookingsTask, locationsTask);
+
+        var carsResult = await carsTask;
+        var bookingsResult = await bookingsTask;
+        var locationsResult = await locationsTask;
+
+        cars = carsResult.Success ? carsResult.Data ?? new() : new();
+        bookings = bookingsResult.Success ? bookingsResult.Data ?? new() : new();
+
+        if (locationsResult.Success)
+        {
+            State.Locations = locationsResult.Data ?? new();
+        }
+
+        if (!carsResult.Success) failedParts.Add("cars");
+        if (!bookingsResult.Success) failedParts.Add("bookings");
+        if (!locationsResult.Success) failedParts.Add("locations");
+
+        totalCars = carsResult.Success ? cars.Count : null;
+        activeBookings = bookingsResult.Success ? bookings.Count(b => b.IsActive) : null;
+        totalLocations = locationsResult.Success ? State.Locations?.Count : null;
+        availableCars = carsResult.Success
+            ? cars.Count(c => c.Available && !bookings.Any(b => b.CarId == c.Id && b.IsCurrent))
+            : null;
+
+        currentRentals = bookings.Where(b => b.IsCurrent).OrderBy(b => b.EndDate).Take(5).ToList();
+
+        isLoading = false;
+    }
+}

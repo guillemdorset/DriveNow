@@ -57,8 +57,14 @@ The API base URL can be changed in `appsettings.json` (`ApiSettings:BaseUrl`).
 
 ## Screenshots
 
-_Add screenshots here (Login, Dashboard, Cars, Bookings, Locations)._
+<img width="1920" height="921" alt="imagen" src="https://github.com/user-attachments/assets/9a511c77-6ed1-457b-b564-188ad4f821b5" />
+<img width="1920" height="921" alt="imagen" src="https://github.com/user-attachments/assets/389c9a19-153d-4cc7-b3a0-0c4094a0ea71" />
+<img width="1920" height="920" alt="imagen" src="https://github.com/user-attachments/assets/0e1d38b9-2971-4fbb-9f73-b2f30cc688bf" />
+<img width="1920" height="922" alt="imagen" src="https://github.com/user-attachments/assets/a8c423b9-8fa8-4271-8567-93782407d939" />
+<img width="1920" height="923" alt="imagen" src="https://github.com/user-attachments/assets/05e49cbe-3734-4404-bc99-e95834711c42" />
+
+
 
 ## Author
 
-_Your name – Student ID – Dorset College_
+_Guillem Fernández Benet – 84192 – Dorset College_

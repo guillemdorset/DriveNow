@@ -1,0 +1,14 @@
+<div class="empty-state text-center py-5">
+    <p class="fw-medium mb-1">@Title</p>
+    @if (!string.IsNullOrEmpty(Message))
+    {
+        <p class="text-secondary mb-0">@Message</p>
+    }
+    @ChildContent
+</div>
+
+@code {
+    [Parameter] public string Title { get; set; } = "Nothing here yet";
+    [Parameter] public string? Message { get; set; }
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+}

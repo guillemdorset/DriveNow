@@ -1,0 +1,26 @@
+<div class="card h-100 stat-card">
+    <div class="card-body">
+        <div class="stat-label">@Title</div>
+        <div class="stat-value">
+            @if (IsLoading)
+            {
+                <span class="placeholder-glow"><span class="placeholder col-4"></span></span>
+            }
+            else
+            {
+                @(Value ?? "—")
+            }
+        </div>
+        @if (!string.IsNullOrEmpty(Subtitle))
+        {
+            <div class="small text-secondary">@Subtitle</div>
+        }
+    </div>
+</div>
+
+@code {
+    [Parameter] public string Title { get; set; } = string.Empty;
+    [Parameter] public string? Value { get; set; }
+    [Parameter] public string? Subtitle { get; set; }
+    [Parameter] public bool IsLoading { get; set; }
+}

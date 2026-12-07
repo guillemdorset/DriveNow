@@ -1,0 +1,20 @@
+<Modal Show="Show" Title="@Title" OnClose="OnCancel">
+    <ChildContent>
+        <p class="mb-0">@Message</p>
+    </ChildContent>
+    <Footer>
+        <button class="btn btn-outline-secondary" disabled="@IsBusy" @onclick="OnCancel">Cancel</button>
+        <button class="btn btn-danger" disabled="@IsBusy" @onclick="OnConfirm">
+            @(IsBusy ? "Deleting…" : "Delete")
+        </button>
+    </Footer>
+</Modal>
+
+@code {
+    [Parameter] public bool Show { get; set; }
+    [Parameter] public string Title { get; set; } = "Confirm delete";
+    [Parameter] public string Message { get; set; } = "Are you sure you want to delete this item?";
+    [Parameter] public bool IsBusy { get; set; }
+    [Parameter] public EventCallback OnConfirm { get; set; }
+    [Parameter] public EventCallback OnCancel { get; set; }
+}

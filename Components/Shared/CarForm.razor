@@ -1,0 +1,128 @@
+@if (!string.IsNullOrEmpty(ErrorMessage))
+{
+    <AppAlert Type="danger" Message="@ErrorMessage" />
+}
+
+<EditForm EditContext="editContext" OnValidSubmit="SubmitAsync">
+    <DataAnnotationsValidator />
+
+    <div class="mb-3">
+        <label class="form-label" for="reg">Registration number</label>
+        <InputText id="reg" class="form-control" @bind-Value="model.RegistrationNumber" />
+        <ValidationMessage For="() => model.RegistrationNumber" class="text-danger small" />
+    </div>
+
+    <div class="row g-3 mb-3">
+        <div class="col-sm-6">
+            <label class="form-label" for="make">Make</label>
+            <InputText id="make" class="form-control" @bind-Value="model.Make" />
+            <ValidationMessage For="() => model.Make" class="text-danger small" />
+        </div>
+        <div class="col-sm-6">
+            <label class="form-label" for="model">Model</label>
+            <InputText id="model" class="form-control" @bind-Value="model.Model" />
+            <ValidationMessage For="() => model.Model" class="text-danger small" />
+        </div>
+    </div>
+
+    <div class="row g-3 mb-3">
+        <div class="col-sm-4">
+            <label class="form-label" for="year">Year</label>
+            <InputNumber id="year" class="form-control" @bind-Value="model.Year" />
+            <ValidationMessage For="() => model.Year" class="text-danger small" />
+        </div>
+        <div class="col-sm-4">
+            <label class="form-label" for="rate">Daily rate (€)</label>
+            <InputNumber id="rate" class="form-control" step="0.01" @bind-Value="model.DailyRate" />
+            <ValidationMessage For="() => model.DailyRate" class="text-danger small" />
+        </div>
+        <div class="col-sm-4">
+            <label class="form-label" for="fuel">Fuel type</label>
+            <InputSelect id="fuel" class="form-select" @bind-Value="model.FuelType">
+                @foreach (var fuel in FuelOptions)
+                {
+                    <option value="@fuel">@fuel</option>
+                }
+            </InputSelect>
+            <ValidationMessage For="() => model.FuelType" class="text-danger small" />
+        </div>
+    </div>
+
+    <div class="form-check mb-4">
+        <InputCheckbox id="available" class="form-check-input" @bind-Value="model.Available" />
+        <label class="form-check-label" for="available">Available for rental</label>
+    </div>
+
+    <div class="d-flex justify-content-end gap-2">
+        <button type="button" class="btn btn-outline-secondary" disabled="@IsBusy" @onclick="OnCancel">Cancel</button>
+        <button type="submit" class="btn btn-dark" disabled="@IsBusy">@(IsBusy ? "Saving…" : "Save")</button>
+    </div>
+</EditForm>
+
+@code {
+    /// <summary>Car being edited, or null to create a new one.</summary>
+    [Parameter] public Car? Item { get; set; }
+    /// <summary>Used to check that the registration number is unique.</summary>
+    [Parameter] public List<Car> ExistingCars { get; set; } = new();
+    [Parameter] public bool IsBusy { get; set; }
+    [Parameter] public string? ErrorMessage { get; set; }
+    [Parameter] public EventCallback<Car> OnSave { get; set; }
+    [Parameter] public EventCallback OnCancel { get; set; }
+
+    private static readonly string[] DefaultFuels = { "Petrol", "Diesel", "Hybrid", "Electric" };
+
+    private Car model = new();
+    private EditContext editContext = default!;
+    private ValidationMessageStore messages = default!;
+
+    private IEnumerable<string> FuelOptions =>
+        DefaultFuels.Contains(model.FuelType) || string.IsNullOrWhiteSpace(model.FuelType)
+            ? DefaultFuels
+            : DefaultFuels.Append(model.FuelType);
+
+    protected override void OnInitialized()
+    {
+        // Work on a copy so cancelling never changes the list on screen.
+        model = Item is null
+            ? new Car()
+            : new Car
+            {
+                Id = Item.Id,
+                RegistrationNumber = Item.RegistrationNumber,
+                Make = Item.Make,
+                Model = Item.Model,
+                Year = Item.Year,
+                DailyRate = Item.DailyRate,
+                Available = Item.Available,
+                FuelType = Item.FuelType
+            };
+
+        editContext = new EditContext(model);
+        messages = new ValidationMessageStore(editContext);
+        editContext.OnValidationRequested += (_, _) => CheckUniqueRegistration();
+    }
+
+    private void CheckUniqueRegistration()
+    {
+        messages.Clear();
+
+        var registration = model.RegistrationNumber?.Trim();
+        if (string.IsNullOrEmpty(registration)) return;
+
+        var duplicate = ExistingCars.Any(c =>
+            c.Id != model.Id &&
+            string.Equals(c.RegistrationNumber?.Trim(), registration, StringComparison.OrdinalIgnoreCase));
+
+        if (duplicate)
+        {
+            messages.Add(editContext.Field(nameof(Car.RegistrationNumber)),
+                "A car with this registration number already exists.");
+        }
+    }
+
+    private async Task SubmitAsync()
+    {
+        model.RegistrationNumber = model.RegistrationNumber.Trim();
+        await OnSave.InvokeAsync(model);
+    }
+}

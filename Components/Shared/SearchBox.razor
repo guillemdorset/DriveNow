@@ -1,0 +1,14 @@
+<input type="search"
+       class="form-control"
+       placeholder="@Placeholder"
+       aria-label="@Placeholder"
+       value="@Value"
+       @oninput="OnInput" />
+
+@code {
+    [Parameter] public string Value { get; set; } = string.Empty;
+    [Parameter] public EventCallback<string> ValueChanged { get; set; }
+    [Parameter] public string Placeholder { get; set; } = "Search…";
+
+    private Task OnInput(ChangeEventArgs e) => ValueChanged.InvokeAsync(e.Value?.ToString() ?? string.Empty);
+}

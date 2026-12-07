@@ -1,0 +1,28 @@
+<div class="alert alert-@Type d-flex justify-content-between align-items-start" role="alert">
+    <div>
+        @if (ChildContent is not null)
+        {
+            @ChildContent
+        }
+        else
+        {
+            @Message
+        }
+    </div>
+
+    @if (Dismissible)
+    {
+        <button type="button" class="btn-close" aria-label="Close" @onclick="DismissAsync"></button>
+    }
+</div>
+
+@code {
+    /// <summary>Bootstrap alert type: success, danger, warning or info.</summary>
+    [Parameter] public string Type { get; set; } = "info";
+    [Parameter] public string? Message { get; set; }
+    [Parameter] public bool Dismissible { get; set; }
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+    [Parameter] public EventCallback OnDismiss { get; set; }
+
+    private Task DismissAsync() => OnDismiss.InvokeAsync();
+}

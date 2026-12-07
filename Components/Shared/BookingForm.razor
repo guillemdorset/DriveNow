@@ -1,0 +1,114 @@
+@if (!string.IsNullOrEmpty(ErrorMessage))
+{
+    <AppAlert Type="danger" Message="@ErrorMessage" />
+}
+
+<EditForm EditContext="editContext" OnValidSubmit="SubmitAsync">
+    <DataAnnotationsValidator />
+
+    <div class="mb-3">
+        <label class="form-label" for="customer">Customer name</label>
+        <InputText id="customer" class="form-control" @bind-Value="model.CustomerName" />
+        <ValidationMessage For="() => model.CustomerName" class="text-danger small" />
+    </div>
+
+    <div class="mb-3">
+        <label class="form-label" for="car">Car</label>
+        <InputSelect id="car" class="form-select" @bind-Value="model.CarId">
+            <option value="0">Select a car…</option>
+            @foreach (var car in Cars.OrderBy(c => c.RegistrationNumber))
+            {
+                <option value="@car.Id">@car.RegistrationNumber · @car.Make @(car.Model + BookedNote(car))</option>
+            }
+        </InputSelect>
+        <ValidationMessage For="() => model.CarId" class="text-danger small" />
+    </div>
+
+    <div class="mb-3">
+        <label class="form-label" for="location">Pickup location</label>
+        <InputSelect id="location" class="form-select" @bind-Value="model.LocationId">
+            <option value="0">Select a location…</option>
+            @foreach (var location in Locations.OrderBy(l => l.BranchName))
+            {
+                <option value="@location.Id">@location.BranchName</option>
+            }
+        </InputSelect>
+        <ValidationMessage For="() => model.LocationId" class="text-danger small" />
+    </div>
+
+    <div class="row g-3 mb-3">
+        <div class="col-sm-6">
+            <label class="form-label" for="start">Start date</label>
+            <InputDate id="start" class="form-control" @bind-Value="model.StartDate" />
+            <ValidationMessage For="() => model.StartDate" class="text-danger small" />
+        </div>
+        <div class="col-sm-6">
+            <label class="form-label" for="end">End date</label>
+            <InputDate id="end" class="form-control" @bind-Value="model.EndDate" />
+            <ValidationMessage For="() => model.EndDate" class="text-danger small" />
+        </div>
+    </div>
+
+    @if (SelectedCar is not null && model.EndDate.Date > model.StartDate.Date)
+    {
+        <p class="text-secondary small">
+            Estimated cost: <strong>€@((SelectedCar.DailyRate * model.Days).ToString("N2"))</strong>
+            (@model.Days @(model.Days == 1 ? "day" : "days") × €@SelectedCar.DailyRate.ToString("N2"))
+        </p>
+    }
+
+    <div class="d-flex justify-content-end gap-2 mt-4">
+        <button type="button" class="btn btn-outline-secondary" disabled="@IsBusy" @onclick="OnCancel">Cancel</button>
+        <button type="submit" class="btn btn-dark" disabled="@IsBusy">@(IsBusy ? "Saving…" : "Create booking")</button>
+    </div>
+</EditForm>
+
+@code {
+    [Parameter] public List<Car> Cars { get; set; } = new();
+    [Parameter] public List<Location> Locations { get; set; } = new();
+    /// <summary>Existing bookings, used to detect overlaps before calling the API.</summary>
+    [Parameter] public List<Booking> Bookings { get; set; } = new();
+    [Parameter] public bool IsBusy { get; set; }
+    [Parameter] public string? ErrorMessage { get; set; }
+    [Parameter] public EventCallback<Booking> OnSave { get; set; }
+    [Parameter] public EventCallback OnCancel { get; set; }
+
+    private Booking model = new();
+    private EditContext editContext = default!;
+    private ValidationMessageStore messages = default!;
+
+    private Car? SelectedCar => Cars.FirstOrDefault(c => c.Id == model.CarId);
+
+    protected override void OnInitialized()
+    {
+        model = new Booking();
+        editContext = new EditContext(model);
+        messages = new ValidationMessageStore(editContext);
+        editContext.OnValidationRequested += (_, _) => CheckOverlap();
+    }
+
+    private string BookedNote(Car car)
+    {
+        var current = Bookings.Where(b => b.CarId == car.Id && b.IsCurrent).Select(b => (DateTime?)b.EndDate).Max();
+        return current is DateTime until ? $" (booked until {until:dd MMM})" : string.Empty;
+    }
+
+    private void CheckOverlap()
+    {
+        messages.Clear();
+        if (model.CarId <= 0) return;
+
+        var clash = Bookings.FirstOrDefault(b => b.OverlapsWith(model));
+        if (clash is not null)
+        {
+            messages.Add(editContext.Field(nameof(Booking.CarId)),
+                $"This car is already booked from {clash.StartDate:dd MMM yyyy} to {clash.EndDate:dd MMM yyyy}.");
+        }
+    }
+
+    private async Task SubmitAsync()
+    {
+        model.CustomerName = model.CustomerName.Trim();
+        await OnSave.InvokeAsync(model);
+    }
+}

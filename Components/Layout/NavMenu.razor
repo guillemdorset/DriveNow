@@ -1,0 +1,86 @@
+@implements IDisposable
+@inject AuthService Auth
+@inject BookingService BookingService
+@inject AppState State
+@inject NavigationManager Nav
+
+<nav class="navbar navbar-expand-md sticky-top app-nav">
+    <div class="container">
+        <NavLink class="navbar-brand" href="" Match="NavLinkMatch.All">DriveNow</NavLink>
+
+        <button class="navbar-toggler border-0" type="button" aria-label="Toggle navigation" @onclick="ToggleMenu">
+            <span class="navbar-toggler-icon"></span>
+        </button>
+
+        <div class="@(collapsed ? "collapse " : "")navbar-collapse">
+            <ul class="navbar-nav me-auto" @onclick="CloseMenu">
+                <li class="nav-item">
+                    <NavLink class="nav-link" href="" Match="NavLinkMatch.All">Dashboard</NavLink>
+                </li>
+                <li class="nav-item">
+                    <NavLink class="nav-link" href="cars">Cars</NavLink>
+                </li>
+                <li class="nav-item">
+                    <NavLink class="nav-link" href="bookings">
+                        Bookings
+                        @if (activeBookings is > 0)
+                        {
+                            <span class="nav-count">@activeBookings</span>
+                        }
+                    </NavLink>
+                </li>
+                <li class="nav-item">
+                    <NavLink class="nav-link" href="locations">Locations</NavLink>
+                </li>
+            </ul>
+
+            <AuthorizeView Context="auth">
+                <div class="d-flex align-items-center gap-3">
+                    <span class="text-secondary small">
+                        @auth.User.FindFirst("display")?.Value
+                        <span class="text-body-tertiary">· @auth.User.FindFirst(ClaimTypes.Role)?.Value</span>
+                    </span>
+                    <button class="btn btn-outline-dark btn-sm" @onclick="LogoutAsync">Log out</button>
+                </div>
+            </AuthorizeView>
+        </div>
+    </div>
+</nav>
+
+@code {
+    private bool collapsed = true;
+    private int? activeBookings;
+
+    protected override async Task OnInitializedAsync()
+    {
+        State.DataChanged += OnDataChanged;
+        await LoadBadgeAsync();
+    }
+
+    private async Task LoadBadgeAsync()
+    {
+        var result = await BookingService.GetAllAsync();
+        activeBookings = result.Success ? result.Data?.Count(b => b.IsActive) : null;
+    }
+
+    private void OnDataChanged()
+    {
+        _ = InvokeAsync(async () =>
+        {
+            await LoadBadgeAsync();
+            StateHasChanged();
+        });
+    }
+
+    private void ToggleMenu() => collapsed = !collapsed;
+
+    private void CloseMenu() => collapsed = true;
+
+    private async Task LogoutAsync()
+    {
+        await Auth.LogoutAsync();
+        Nav.NavigateTo("login");
+    }
+
+    public void Dispose() => State.DataChanged -= OnDataChanged;
+}

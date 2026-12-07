@@ -1,0 +1,17 @@
+@inherits LayoutComponentBase
+
+@* Every page that uses this layout is protected: without a session the user is sent to /login. *@
+<AuthorizeView>
+    <Authorized>
+        <NavMenu />
+        <main class="container page py-4">
+            @Body
+        </main>
+    </Authorized>
+    <NotAuthorized>
+        <RedirectToLogin />
+    </NotAuthorized>
+    <Authorizing>
+        <LoadingSpinner />
+    </Authorizing>
+</AuthorizeView>
